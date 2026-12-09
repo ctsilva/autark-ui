@@ -175,13 +175,14 @@ export function omitDefault<C extends Codec<any>>(codec: C): C {
 
 /** A `list()` field: a codec that also lists its options, which `toggles()` turns into buttons. */
 export interface ChoiceList<T extends string> extends Codec<readonly T[]> {
+  readonly minimum?: number;
   readonly options: readonly T[];
 }
 
 /**
  * Several distinct choices, in the order given, such as map layers drawn bottom to top. Written comma-separated.
  * A missing parameter, an unknown choice or a repeated one gives `fallback`; an empty parameter (`?layer=`) is an
- * explicitly empty list.
+ * explicitly empty list when the minimum is zero.
  *
  * ```ts
  * layer: list(choice(['depth', 'speed', 'risk'], 'depth'), ['depth'])     // ?layer=depth,risk → ['depth', 'risk']
@@ -189,17 +190,21 @@ export interface ChoiceList<T extends string> extends Codec<readonly T[]> {
  *
  * @param item The allowed values, as a `choice()`; they must be non-empty and contain no comma.
  * @param fallback The list for a missing or malformed parameter (default: empty).
+ * @param options.minimum Smallest allowed list. Shorter URL values use the fallback; shorter edits throw.
  * @param options.order `given` (default) keeps the order the values come in; `options` puts them in the order of
  *   the choice's options, for lists whose order is fixed by the app, such as layers drawn in a set stacking order.
  *   `toggles()` appends a value it adds, and the field then moves it to its place.
  */
 export function list<T extends string>(
-  item: Choice<T>, fallback: readonly NoInfer<T>[] = [], { order = 'given' }: { order?: 'given' | 'options' } = {},
+  item: Choice<T>, fallback: readonly NoInfer<T>[] = [],
+  { order = 'given', minimum = 0 }: { order?: 'given' | 'options'; minimum?: number } = {},
 ): ChoiceList<T> {
+  if (!Number.isSafeInteger(minimum) || minimum < 0 || minimum > item.options.length) throw new RangeError('Invalid list minimum');
   const rank = (values: readonly T[]) =>
     order === 'options' ? [...values].sort((a, b) => item.options.indexOf(a) - item.options.indexOf(b)) : values;
   if (item.options.some(value => !value || value.includes(','))) throw new RangeError('List choices must be nonempty and comma-free');
   function format(values: readonly T[]) {
+    if (values.length < minimum) throw new RangeError('Too few list choices');
     if (new Set(values).size !== values.length) throw new RangeError('Repeated list choice');
     return rank(values).map(item.format).join(',');
   }
@@ -207,17 +212,17 @@ export function list<T extends string>(
   const defaults = Object.freeze(rank([...fallback]));
   const empty = Object.freeze([] as T[]);
   return {
-    options: item.options,
+    options: item.options, minimum,
     parse(raw) {
       if (raw === null) return defaults;
-      if (raw === '') return empty;
+      if (raw === '') return minimum ? defaults : empty;
       const values: T[] = [];
       for (const token of raw.split(',')) {
         const value = item.options.find(option => option === token);
         if (value === undefined || values.includes(value)) return defaults;
         values.push(value);
       }
-      return Object.freeze(rank(values));
+      return values.length < minimum ? defaults : Object.freeze(rank(values));
     },
     format,
   };

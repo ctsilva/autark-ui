@@ -48,12 +48,12 @@ export function bindQuery<F extends Fields>(settings: Choices<F>, mode: HistoryM
 
 function bind<F extends Fields>(settings: Choices<F>, { part = 'search', history = 'replace' }: UrlOptions, browser: Window, batch: boolean) {
   const paramsFor = (url: URL) => part === 'hash' ? new URLSearchParams(url.hash.slice(1)) : url.searchParams;
-  function write(mode: HistoryMode) {
+  function write(mode: HistoryMode, snapshot = settings.value) {
     const url = new URL(browser.location.href);
     const params = paramsFor(url);
     let changed = false;
     for (const [key, field] of Object.entries(settings.fields)) {
-      const text = field.format(settings.value[key]);
+      const text = field.format(snapshot[key]);
       const current = params.getAll(key);
       if (text === null) {
         if (!current.length) continue;
@@ -82,10 +82,10 @@ function bind<F extends Fields>(settings: Choices<F>, { part = 'search', history
   }
 
   restore();
-  const off = settings.onChange((_next, _previous, options) => {
+  const off = settings.onChange((next, _previous, options) => {
     if (restoring) return;
     const mode = options.history ?? history;
-    if (!batch) return write(mode);
+    if (!batch) return write(mode, next);
     if (pending) {
       if (mode === 'push') pending.mode = mode;
       return;

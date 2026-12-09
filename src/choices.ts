@@ -81,10 +81,18 @@ export interface Choices<F extends Fields> {
  * ```
  *
  * Fields are compared by their URL text, so arrays and objects with equal contents are equal. Listeners run
- * synchronously, in the order they were added.
+ * synchronously, in the order they were added. Nested edits update the model immediately and their notifications
+ * follow the current change. Each listener receives the snapshots belonging to that change.
+ *
+ * `edit` may complete a user edit with related fields before validation and notification. Restoring a link uses
+ * the fields in that link directly.
  */
-export function choices<const F extends Fields>(fields: F): Choices<F> {
+export function choices<const F extends Fields>(
+  fields: F,
+  { edit }: { edit?: (patch: Partial<Values<F>>, previous: Values<F>) => Partial<Values<F>> } = {},
+): Choices<F> {
   const listeners = new Set<Listener<F>>();
+  const notifications: Parameters<Listener<F>>[] = [];
   // What the model holds for some parameters: each value read, then written and read again, as `update` does, so a
   // value read from a link equals the one the model ends up with (rounded numbers, for example).
   function read(params: URLSearchParams) {
@@ -93,7 +101,7 @@ export function choices<const F extends Fields>(fields: F): Choices<F> {
   }
   let value = Object.freeze(read(new URLSearchParams()));
 
-  function update(patch: Partial<Values<F>>, options: ChangeOptions = {}) {
+  function apply(patch: Partial<Values<F>>, options: ChangeOptions = {}) {
     const next = { ...value };
     let changed = false;
     for (const [key, input] of Object.entries(patch)) {
@@ -107,7 +115,24 @@ export function choices<const F extends Fields>(fields: F): Choices<F> {
     if (!changed) return;
     const previous = value;
     value = Object.freeze(next);
-    for (const listener of listeners) listener(next, previous, options);
+    notifications.push([value, previous, options]);
+    if (notifications.length > 1) return; // the outer edit drains the queue
+    const errors: unknown[] = [];
+    try {
+      for (const change of notifications) {
+        for (const listener of listeners) {
+          try { listener(...change); } catch (error) { errors.push(error); }
+        }
+      }
+    } finally {
+      notifications.length = 0;
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, 'State listeners failed');
+  }
+
+  function update(patch: Partial<Values<F>>, options?: ChangeOptions) {
+    apply(edit ? edit(patch, value) : patch, options);
   }
 
   return {
@@ -115,7 +140,7 @@ export function choices<const F extends Fields>(fields: F): Choices<F> {
     get value() { return value; },
     set(key, input, options) { update({ [key]: input } as Partial<Values<F>>, options); },
     update,
-    restore(params, options) { update(read(params), options); },
+    restore(params, options) { apply(read(params), options); },
     read,
     params(of = value) {
       const params = new URLSearchParams();

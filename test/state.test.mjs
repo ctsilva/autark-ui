@@ -186,3 +186,13 @@ test('read, params and same: inspect, store and compare views without changing t
   assert.ok(settings.same(stored, { mode: '2d', cam: [1.01, 2], frame: 3 }), 'equal at the written precision');
   assert.ok(!settings.same(stored, settings.value));
 });
+
+test('list minimum applies to incoming links and programmatic edits', () => {
+  const options = choice(['a','b','c'], 'a');
+  const field = list(options, ['a','b'], { minimum: 2 });
+  assert.deepEqual(field.parse(''), ['a','b']);
+  assert.deepEqual(field.parse('c'), ['a','b']);
+  assert.deepEqual(field.parse('c,b'), ['c','b']);
+  assert.throws(() => field.format(['a']), RangeError);
+  assert.throws(() => list(options, [], { minimum: 2 }), RangeError);
+});

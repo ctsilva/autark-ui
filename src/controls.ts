@@ -81,14 +81,15 @@ export function segmented<K extends string, F extends Fields & Record<K, Choice<
  * ```
  *
  * `minimum` disables the buttons of the last options left on, so this control never empties the list below it; the
- * model itself still accepts any list.
+ * field can also specify a minimum, which the buttons honor automatically.
  */
 export function toggles<K extends string, F extends Fields & Record<K, ChoiceList<string>>>(
   settings: Choices<F>, key: K, options: ButtonOptions<F[K]['options'][number], Values<F>> & { minimum?: number },
 ) {
   const field = settings.fields[key];
-  const minimum = options.minimum ?? 0;
-  if (!Number.isSafeInteger(minimum) || minimum < 0 || minimum > field.options.length) throw new RangeError('Invalid minimum');
+  const fieldMinimum = field.minimum ?? 0;
+  const minimum = options.minimum ?? fieldMinimum;
+  if (!Number.isSafeInteger(minimum) || minimum < fieldMinimum || minimum > field.options.length) throw new RangeError('Invalid minimum');
   const selected = (state: Values<F>) => state[key] as readonly F[K]['options'][number][];
   function pick(value: F[K]['options'][number]) {
     const current = selected(settings.value);

@@ -18,9 +18,9 @@ test('buttons keep their identity, update labels and disabled states, and detach
     else globalThis.document = original;
   });
   const modes = choice(['2d','3d'], '3d');
-  const settings = choices({ mode:modes, layers:list(choice(['depth','risk'], 'depth'), ['depth']), locked:flag() });
+  const settings = choices({ mode:modes, layers:list(choice(['depth','risk'], 'depth'), ['depth'], { minimum:1 }), locked:flag() });
   const mode = segmented(settings, 'mode', { label:'Mode', text:id=>id, disabled:(_, state)=>state.locked });
-  const layers = toggles(settings, 'layers', { label:'Layers', minimum:1, text:id=>id, title:(id,on)=>on ? 'Hide '+id : 'Show '+id });
+  const layers = toggles(settings, 'layers', { label:'Layers', text:id=>id, title:(id,on)=>on ? 'Hide '+id : 'Show '+id });
   const [depth, risk] = layers.element.children;
   assert.equal(depth.disabled, true);
   assert.equal(risk.title, 'Show risk');

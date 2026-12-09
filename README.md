@@ -32,7 +32,7 @@ const unsubscribe = settings.onChange((next, previous) => draw(next));
 settings.update({ point: [-74.008, 40.717], split: true }, { history: 'push' });
 ```
 
-Here `draw` is the application's rendering function. Each `update` or URL restore delivers one snapshot synchronously. Unchanged field encodings suppress redundant notifications, including equal coordinates supplied in a new array. Treat values as immutable. Call `unsubscribe()` and `unbind()` when removing the page.
+Here `draw` is the application's rendering function. Each update or URL restore delivers one snapshot. Nested edits notify listeners in edit order before the outer call returns. Pass an `edit(patch, previous)` option to `choices` to include related fields in one edit. Restoring a URL bypasses this hook. Unchanged field encodings suppress redundant notifications, including equal coordinates supplied in a new array. Treat values as immutable. Call `unsubscribe()` and `unbind()` when removing the page.
 
 Each field has a `parse(raw: string | null)` and a `format(value)` method. Parsing an absent parameter supplies the initial value. Formatting to `null` removes that parameter. Model edits round-trip through the codec, so a shared link restores the same value that the app renders.
 
@@ -42,7 +42,7 @@ Each field has a `parse(raw: string | null)` and a `format(value)` method. Parsi
 | `flag()` | `1` for true, absent for false. |
 | `integer({ min?, max?, fallback })` | A safe integer in the inclusive range. Use a null fallback for an optional frame. |
 | `numbers(count, { valid?, digits? })` | A fixed number of finite, comma-separated numbers. Missing or invalid input gives null. `digits` rounds what is written (one count, or one per value), so a camera read from a map gives a short link; the model holds the rounded values. |
-| `list(choice, fallback?)` | Distinct choices in the supplied order. The fallback defaults to an empty list. An empty parameter represents an explicitly empty list. |
+| `list(choice, fallback?)` | Distinct choices in the supplied order. The fallback defaults to an empty list. An empty parameter represents an explicitly empty list by default. Set `{ minimum: 1 }` as the third argument to enforce a nonempty list in links, edits, and toggle controls. |
 | `optional(codec)` | Absent gives null. Present input follows the wrapped codec. Use it when the wrapped values have distinct, non-null encodings. |
 | `omitDefault(codec)` | Leaves the parameter out while the field has its default, for short links. Wrapping a choice or list keeps its options for the controls. |
 | `custom(parse, format)` | An app-defined representation, such as a scenario or saved camera. Supply a canonical format and a parser that accepts it. |
