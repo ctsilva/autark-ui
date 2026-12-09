@@ -48,6 +48,22 @@ export interface Choices<F extends Fields> {
    */
   restore(params: URLSearchParams, options?: ChangeOptions): void;
   /**
+   * The value a set of URL parameters describes, without changing the model: to inspect a stored link (a saved
+   * view, a figure) before or instead of showing it.
+   */
+  read(params: URLSearchParams): Values<F>;
+  /**
+   * The URL parameters of a value (default: the current one), fields at their "absent" form left out: to store or
+   * share a view now, without waiting for the bound URL to be written.
+   *
+   * ```ts
+   * saveView(name, '#' + settings.params().toString());
+   * ```
+   */
+  params(value?: Values<F>): URLSearchParams;
+  /** Whether two values are the same view: every field writes the same URL text. */
+  same(a: Values<F>, b: Values<F>): boolean;
+  /**
    * Call `listener(next, previous, options)` after every change, with the snapshots before and after. Compare fields
    * of the two to redraw only what changed. Returns the function that stops listening.
    */
@@ -69,8 +85,11 @@ export interface Choices<F extends Fields> {
  */
 export function choices<const F extends Fields>(fields: F): Choices<F> {
   const listeners = new Set<Listener<F>>();
+  // What the model holds for some parameters: each value read, then written and read again, as `update` does, so a
+  // value read from a link equals the one the model ends up with (rounded numbers, for example).
   function read(params: URLSearchParams) {
-    return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.parse(params.get(key))])) as Values<F>;
+    return Object.fromEntries(Object.entries(fields).map(([key, field]) =>
+      [key, field.parse(field.format(field.parse(params.get(key))))])) as Values<F>;
   }
   let value = Object.freeze(read(new URLSearchParams()));
 
@@ -97,6 +116,18 @@ export function choices<const F extends Fields>(fields: F): Choices<F> {
     set(key, input, options) { update({ [key]: input } as Partial<Values<F>>, options); },
     update,
     restore(params, options) { update(read(params), options); },
+    read,
+    params(of = value) {
+      const params = new URLSearchParams();
+      for (const [key, field] of Object.entries(fields)) {
+        const text = field.format(of[key]);
+        if (text !== null) params.set(key, text);
+      }
+      return params;
+    },
+    same(a, b) {
+      return Object.entries(fields).every(([key, field]) => field.format(a[key]) === field.format(b[key]));
+    },
     onChange(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

@@ -49,6 +49,10 @@ Each field has a `parse(raw: string | null)` and a `format(value)` method. Parsi
 
 `bindUrl` defaults to search parameters and replacement history. It preserves the other part of the URL, unrelated parameters and browser history state. Use `{ history: 'push' }` for a discrete action the user can undo with Back. Several edits in one turn result in one URL write at the next microtask, with push taking priority. Use `update` to batch the model notifications as well. Back, Forward and fragment changes restore the model atomically. Normalizing an old link replaces its history entry. The original `bindQuery(settings, mode?)` keeps its synchronous query-string writes.
 
+To store or compare views (saved views, a share button, the figure a menu shows as selected), use the model
+without changing it: `settings.params(value?)` gives a value's URL parameters, `settings.read(params)` the value a
+link describes, and `settings.same(a, b)` whether two values are the same view at the URL's precision.
+
 ## Button controls
 
 ```ts

@@ -175,3 +175,14 @@ test('bindUrl: a change restored from the URL has source url; the app\'s own cha
   assert.deepEqual(sources, ['url', undefined, 'url']);
   unbind();
 });
+
+test('read, params and same: inspect, store and compare views without changing the model', () => {
+  const settings = choices({ mode: omitDefault(choice(['3d', '2d'], '3d')), cam: numbers(2, { digits: 1 }), frame });
+  const stored = settings.read(new URLSearchParams('mode=2d&cam=1.04,2&frame=3'));
+  assert.deepEqual(stored, { mode: '2d', cam: [1, 2], frame: 3 });
+  assert.deepEqual(settings.value, { mode: '3d', cam: null, frame: null }, 'reading changes nothing');
+  assert.equal(settings.params(stored).toString(), 'mode=2d&cam=1%2C2&frame=3');
+  assert.equal(settings.params().toString(), '', 'defaults and nulls are left out');
+  assert.ok(settings.same(stored, { mode: '2d', cam: [1.01, 2], frame: 3 }), 'equal at the written precision');
+  assert.ok(!settings.same(stored, settings.value));
+});
