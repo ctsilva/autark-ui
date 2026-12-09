@@ -52,9 +52,18 @@ export function integer({ min = -Infinity, max = Infinity, fallback }: IntegerOp
   });
 }
 
-/** A fixed number of finite coordinates or weights, or null for missing or invalid text. */
-export function numbers(count: number, { valid }: { valid?: (values: readonly number[]) => boolean } = {}): Codec<readonly number[] | null> {
+/**
+ * A fixed number of finite coordinates or weights, or null for missing or invalid text. `digits` rounds each value
+ * when it is written (one count for all, or one per position), so a camera read from a map gives a short, stable link.
+ */
+export function numbers(count: number, { valid, digits }: {
+  valid?: (values: readonly number[]) => boolean; digits?: number | readonly number[];
+} = {}): Codec<readonly number[] | null> {
   if (!Number.isSafeInteger(count) || count <= 0) throw new RangeError('Expected a positive tuple length');
+  const places = typeof digits === 'number' ? Array(count).fill(digits) : digits;
+  if (places && (places.length !== count || places.some(d => !Number.isInteger(d) || d < 0 || d > 100))) {
+    throw new RangeError('Expected one digit count, or one per value, from 0 to 100');
+  }
   const accepts = (values: readonly number[]) =>
     values.length === count && values.every(Number.isFinite) && (!valid || valid(values));
   return custom(raw => {
@@ -65,8 +74,22 @@ export function numbers(count: number, { valid }: { valid?: (values: readonly nu
   }, values => {
     if (values === null) return null;
     if (!accepts(values)) throw new RangeError('Invalid numeric tuple');
-    return values.join(',');
+    // Number(toFixed) drops trailing zeros and turns -0 into 0, so equal values always write the same text.
+    return (places ? values.map((v, i) => Number(v.toFixed(places[i])) || 0) : values).join(',');
   });
+}
+
+/**
+ * Leave a field out of the URL while it has its default (what an absent parameter parses to). Links stay short, and
+ * a link made before the field existed already describes its default.
+ */
+export function omitDefault<C extends Codec<any>>(codec: C): C {
+  const fallback = codec.format(codec.parse(null));
+  // Keep the codec's other properties, such as a choice's options, so the controls still accept it.
+  return { ...codec, format: (value: ReturnType<C['parse']>) => {
+    const text = codec.format(value);
+    return text === fallback ? null : text;
+  } };
 }
 
 export interface ChoiceList<T extends string> extends Codec<readonly T[]> {

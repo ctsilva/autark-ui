@@ -2,18 +2,26 @@
 // map that the user has since closed. Each request takes a ticket; only the newest ticket is still current, so work
 // that finishes late can tell that it must not touch the screen.
 
+/** Whether a request is still the newest; `signal` aborts when it is not, to stop work such as a fetch early. */
+export type Current = (() => boolean) & { readonly signal: AbortSignal };
+
 export class Latest {
   private count = 0;
+  private controller: AbortController | null = null;
 
   /** Start a request: the returned function says whether it is still the newest one. */
-  start(): () => boolean {
-    const mine = ++this.count;
-    return () => mine === this.count;
+  start(): Current {
+    this.cancel();
+    const mine = this.count;
+    const controller = this.controller = new AbortController();
+    return Object.assign(() => mine === this.count, { signal: controller.signal });
   }
 
-  /** Make every pending request obsolete (the point was cleared, the split view closed). */
+  /** Make every pending request obsolete (the point was cleared, the split view closed), and abort its signal. */
   cancel() {
     this.count++;
+    this.controller?.abort();
+    this.controller = null;
   }
 }
 

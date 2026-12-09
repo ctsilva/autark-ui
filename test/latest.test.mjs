@@ -73,3 +73,15 @@ test('Opening releases a resource on setup failure and accepts a falsy resource'
   opening.close();
   assert.deepEqual(released, [0, 0]);
 });
+
+test('Latest: a newer request or cancel aborts the older signal', () => {
+  const reading = new Latest();
+  const first = reading.start();
+  assert.equal(first.signal.aborted, false);
+  const second = reading.start();
+  assert.equal(first.signal.aborted, true);
+  assert.equal(second(), true);
+  reading.cancel();
+  assert.equal(second.signal.aborted, true);
+  assert.equal(second(), false);
+});

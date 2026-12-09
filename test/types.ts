@@ -20,3 +20,10 @@ toggles(settings, 'level', { label:'Level', text: String });
 segmented(settings, 'layers', { label:'Layers', text: String });
 // @ts-expect-error numbers cannot be used as choice controls
 segmented(settings, 'point', { label:'Point', text: String });
+
+import { omitDefault } from '../dist/index.js';
+const quiet = choices({ mode: omitDefault(choice(['2d', '3d'], '3d')), layers: omitDefault(list(choice(['a', 'b'], 'a'))) });
+segmented(quiet, 'mode', { label: 'Mode', text: String });
+toggles(quiet, 'layers', { label: 'Layers', text: String });
+// @ts-expect-error still a choice of two
+quiet.set('mode', '4d');

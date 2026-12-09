@@ -30,9 +30,10 @@ Each field has a `parse(raw: string | null)` and a `format(value)` method. Parsi
 | `choice(options, fallback)` | One of the declared strings. Unknown or missing values use the fallback. |
 | `flag()` | `1` for true, absent for false. |
 | `integer({ min?, max?, fallback })` | A safe integer in the inclusive range. Use a null fallback for an optional frame. |
-| `numbers(count, { valid? })` | A fixed number of finite, comma-separated numbers. Missing or invalid input gives null. |
+| `numbers(count, { valid?, digits? })` | A fixed number of finite, comma-separated numbers. Missing or invalid input gives null. `digits` rounds what is written (one count, or one per value), so a camera read from a map gives a short link; the model holds the rounded values. |
 | `list(choice, fallback?)` | Distinct choices in the supplied order. The fallback defaults to an empty list. An empty parameter represents an explicitly empty list. |
 | `optional(codec)` | Absent gives null. Present input follows the wrapped codec. Use it when the wrapped values have distinct, non-null encodings. |
+| `omitDefault(codec)` | Leaves the parameter out while the field has its default, for short links. Wrapping a choice or list keeps its options for the controls. |
 | `custom(parse, format)` | An app-defined representation, such as a scenario or saved camera. Supply a canonical format and a parser that accepts it. |
 
 `bindUrl` defaults to search parameters and replacement history. It preserves the other part of the URL, unrelated parameters and browser history state. Use `{ history: 'push' }` for a discrete action the user can undo with Back. Several edits in one turn result in one URL write at the next microtask, with push taking priority. Use `update` to batch the model notifications as well. Back, Forward and fragment changes restore the model atomically. Normalizing an old link replaces its history entry. The original `bindQuery(settings, mode?)` keeps its synchronous query-string writes.
@@ -84,7 +85,7 @@ await rightPane.open(createPane, attachPane);
 rightPane.close();
 ```
 
-Call `reading.cancel()` when the point is cleared. It invalidates outstanding reads. `Opening` shares a pending start between callers, disposes resources that finish after a close, and lets callers retry a failed start.
+Call `reading.cancel()` when the point is cleared. It invalidates outstanding reads. `current.signal` aborts when a newer request starts or the reads are cancelled: pass it to `fetch`, or to an Autark COG source's `identify(lon, lat, signal)`, to stop obsolete work instead of only ignoring its result. `Opening` shares a pending start between callers, disposes resources that finish after a close, and lets callers retry a failed start.
 
 ## Brush completion on Autark 5.0.0-rc.3
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindUrl, choice, choices, custom, flag, integer, list, numbers, optional } from '../dist/index.js';
+import { bindUrl, choice, choices, custom, flag, integer, list, numbers, omitDefault, optional } from '../dist/index.js';
 
 const layers = list(choice(['depth', 'velocity', 'risk'], 'depth'), ['depth']);
 const point = numbers(2, { valid: ([lon, lat]) => Math.abs(lon) <= 180 && Math.abs(lat) <= 90 });
@@ -122,4 +122,27 @@ test('a rejected multi-field update leaves the entire previous snapshot intact',
   settings.set('point', input);
   input[0] = 4;
   assert.deepEqual(settings.value.point, [2, 3]);
+});
+
+test('numbers rounds what it writes; omitDefault leaves defaults out of the URL', () => {
+  const cam = numbers(3, { digits: [5, 5, 2] });
+  assert.equal(cam.format([-73.123456789, 40.7, 16.1049]), '-73.12346,40.7,16.1');
+  assert.equal(numbers(1, { digits: 2 }).format([-0.001]), '0');
+  assert.throws(() => numbers(2, { digits: [1] }), RangeError);
+
+  const mode = omitDefault(choice(['3d', '2d'], '3d'));
+  assert.equal(mode.format('3d'), null);
+  assert.equal(mode.format('2d'), '2d');
+  assert.deepEqual(mode.options, ['3d', '2d'], 'a choice keeps its options');
+  const shown = omitDefault(layers);
+  assert.equal(shown.format(['depth']), null);
+  assert.equal(shown.format([]), '', 'an explicitly empty list still differs from the default');
+
+  const settings = choices({ cam, mode });
+  settings.set('cam', [-73.123456789, 40.7, 16.1049]);
+  assert.deepEqual(settings.value.cam, [-73.12346, 40.7, 16.1], 'the model holds what the link restores');
+  const changes = [];
+  settings.onChange(next => changes.push(next));
+  settings.set('cam', [-73.1234601, 40.7, 16.1]);
+  assert.equal(changes.length, 0, 'a change below the written precision is no change');
 });
