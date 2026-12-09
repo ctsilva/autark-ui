@@ -1,0 +1,15 @@
+{
+  "name": "@urban-toolkit/autk-ui",
+  "version": "0.1.0-prototype.0",
+  "private": true,
+  "description": "Small browser utilities for linked Autark applications",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": { "typescript": "6.0.3" }
+}
