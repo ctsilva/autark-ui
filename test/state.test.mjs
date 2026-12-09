@@ -146,3 +146,32 @@ test('numbers rounds what it writes; omitDefault leaves defaults out of the URL'
   settings.set('cam', [-73.1234601, 40.7, 16.1]);
   assert.equal(changes.length, 0, 'a change below the written precision is no change');
 });
+
+test('list order: options keeps the options order; restore passes its options on', () => {
+  const stack = list(choice(['depth', 'velocity', 'risk'], 'depth'), ['risk', 'depth'], { order: 'options' });
+  assert.deepEqual(stack.parse(null), ['depth', 'risk']);
+  assert.deepEqual(stack.parse('risk,velocity'), ['velocity', 'risk']);
+  assert.equal(stack.format(['risk', 'depth']), 'depth,risk');
+  const settings = choices({ stack });
+  const seen = [];
+  settings.onChange((next, _previous, options) => seen.push([next.stack, options]));
+  settings.set('stack', ['risk', 'velocity'], { source: 'buttons' });
+  settings.restore(new URLSearchParams('stack=risk'), { history: 'push', source: 'url' });
+  assert.deepEqual(seen, [[['velocity', 'risk'], { source: 'buttons' }], [['risk'], { history: 'push', source: 'url' }]]);
+});
+
+test('bindUrl: a change restored from the URL has source url; the app\'s own changes do not', async () => {
+  const browser = Object.assign(new EventTarget(), { location: new URL('https://x.test/#mode=2d') });
+  browser.history = { state: null, pushState(_s, _t, url) { browser.location = new URL(url); },
+    replaceState(_s, _t, url) { browser.location = new URL(url); } };
+  const settings = choices({ mode: choice(['3d', '2d'], '3d') });
+  const sources = [];
+  settings.onChange((_next, _previous, options) => sources.push(options.source));
+  const unbind = bindUrl(settings, { part: 'hash' }, browser);
+  settings.set('mode', '3d');
+  await Promise.resolve();
+  browser.location = new URL('https://x.test/#mode=2d');
+  browser.dispatchEvent(new Event('popstate'));
+  assert.deepEqual(sources, ['url', undefined, 'url']);
+  unbind();
+});

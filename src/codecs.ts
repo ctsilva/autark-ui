@@ -189,15 +189,22 @@ export interface ChoiceList<T extends string> extends Codec<readonly T[]> {
  *
  * @param item The allowed values, as a `choice()`; they must be non-empty and contain no comma.
  * @param fallback The list for a missing or malformed parameter (default: empty).
+ * @param options.order `given` (default) keeps the order the values come in; `options` puts them in the order of
+ *   the choice's options, for lists whose order is fixed by the app, such as layers drawn in a set stacking order.
+ *   `toggles()` appends a value it adds, and the field then moves it to its place.
  */
-export function list<T extends string>(item: Choice<T>, fallback: readonly NoInfer<T>[] = []): ChoiceList<T> {
+export function list<T extends string>(
+  item: Choice<T>, fallback: readonly NoInfer<T>[] = [], { order = 'given' }: { order?: 'given' | 'options' } = {},
+): ChoiceList<T> {
+  const rank = (values: readonly T[]) =>
+    order === 'options' ? [...values].sort((a, b) => item.options.indexOf(a) - item.options.indexOf(b)) : values;
   if (item.options.some(value => !value || value.includes(','))) throw new RangeError('List choices must be nonempty and comma-free');
   function format(values: readonly T[]) {
     if (new Set(values).size !== values.length) throw new RangeError('Repeated list choice');
-    return values.map(item.format).join(',');
+    return rank(values).map(item.format).join(',');
   }
   format(fallback);
-  const defaults = Object.freeze([...fallback]);
+  const defaults = Object.freeze(rank([...fallback]));
   const empty = Object.freeze([] as T[]);
   return {
     options: item.options,
@@ -210,7 +217,7 @@ export function list<T extends string>(item: Choice<T>, fallback: readonly NoInf
         if (value === undefined || values.includes(value)) return defaults;
         values.push(value);
       }
-      return Object.freeze(values);
+      return Object.freeze(rank(values));
     },
     format,
   };

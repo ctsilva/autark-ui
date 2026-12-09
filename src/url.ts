@@ -21,7 +21,7 @@ export interface UrlOptions {
  *   filled in, malformed values fixed) without adding a history entry.
  * - A model change writes the URL. Changes in one turn of the event loop make one write, at the next microtask; it
  *   adds a history entry if any of them asked for `push`.
- * - Back, Forward and a hash edited by hand set the model from the URL, as one change.
+ * - Back, Forward and a hash edited by hand set the model from the URL, as one change with source `'url'`.
  *
  * ```ts
  * const unbind = bindUrl(settings, { part: 'hash' });
@@ -76,7 +76,7 @@ function bind<F extends Fields>(settings: Choices<F>, { part = 'search', history
     pending = undefined;
     restoring = true;
     try {
-      settings.restore(paramsFor(new URL(browser.location.href)));
+      settings.restore(paramsFor(new URL(browser.location.href)), { source: 'url' });
       write('replace');
     } finally { restoring = false; }
   }

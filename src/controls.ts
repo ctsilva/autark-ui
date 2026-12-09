@@ -1,5 +1,5 @@
 import type { Choice, ChoiceList } from './codecs.js';
-import type { Choices, Fields, Values } from './choices.js';
+import type { Choices, Fields, HistoryMode, Values } from './choices.js';
 
 // Button groups for a state model's choice and list fields. Each button is a native <button> with aria-pressed, so
 // it works with the keyboard and screen readers; style the pressed ones with `button[aria-pressed="true"]`. The
@@ -19,6 +19,8 @@ interface ButtonOptions<T extends string, State> {
   title?(value: T, on: boolean): string;
   /** Whether a button is disabled, given the whole model value; it is evaluated again after every change. */
   disabled?(value: T, state: State): boolean;
+  /** How the URL records a click (default: the binding's default). `push` makes each click a step Back undoes. */
+  history?: HistoryMode;
 }
 
 function buttons<T extends string, State>(
@@ -67,7 +69,7 @@ export function segmented<K extends string, F extends Fields & Record<K, Choice<
   const field = settings.fields[key];
   return buttons(field.options, options, () => settings.value,
     (value, state) => value === state[key],
-    value => settings.set(key, value as Values<F>[K]), settings.onChange);
+    value => settings.set(key, value as Values<F>[K], { history: options.history }), settings.onChange);
 }
 
 /**
@@ -91,7 +93,7 @@ export function toggles<K extends string, F extends Fields & Record<K, ChoiceLis
   function pick(value: F[K]['options'][number]) {
     const current = selected(settings.value);
     const next = current.includes(value) ? current.filter(item => item !== value) : [...current, value];
-    settings.set(key, next as Values<F>[K]);
+    settings.set(key, next as Values<F>[K], { history: options.history });
   }
   return buttons(field.options, {
     ...options,

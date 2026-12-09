@@ -13,8 +13,17 @@ export type Values<F extends Fields> = { readonly [K in keyof F]: ReturnType<F[K
 /** How a change reaches the browser history: `push` adds an entry that Back undoes; `replace` rewrites the current one. */
 export type HistoryMode = 'replace' | 'push';
 
-/** Options of a change. `history` overrides the binding's default for this change only. */
-export interface ChangeOptions { history?: HistoryMode }
+/** Options of a change, passed on to every listener. */
+export interface ChangeOptions {
+  /** How the URL records this change; overrides the binding's default for this change only. */
+  history?: HistoryMode;
+  /**
+   * Who made the change, for listeners that react differently. `bindUrl` restores with source `'url'` (Back,
+   * Forward, an edited hash), so a listener can move the camera for a restored view but not for one the app made
+   * itself. Apps may use their own names, such as `'map'`.
+   */
+  source?: string;
+}
 
 type Listener<F extends Fields> = (next: Values<F>, previous: Values<F>, options: ChangeOptions) => void;
 
@@ -32,8 +41,12 @@ export interface Choices<F extends Fields> {
   set<K extends keyof F>(key: K, value: NoInfer<Values<F>[K]>, options?: ChangeOptions): void;
   /** Change several fields at once: listeners see one snapshot with all of them, and the URL gets one entry. */
   update(values: Partial<Values<F>>, options?: ChangeOptions): void;
-  /** Set every field from URL parameters (missing ones to their defaults), as one change. `bindUrl` calls this. */
-  restore(params: URLSearchParams): void;
+  /**
+   * Set every field from URL parameters (missing ones to their defaults), as one change. `bindUrl` calls this; an
+   * app can too, to open a view stored as a link: `restore(new URLSearchParams(hash.slice(1)), { history: 'push',
+   * source: 'url' })`.
+   */
+  restore(params: URLSearchParams, options?: ChangeOptions): void;
   /**
    * Call `listener(next, previous, options)` after every change, with the snapshots before and after. Compare fields
    * of the two to redraw only what changed. Returns the function that stops listening.
@@ -83,7 +96,7 @@ export function choices<const F extends Fields>(fields: F): Choices<F> {
     get value() { return value; },
     set(key, input, options) { update({ [key]: input } as Partial<Values<F>>, options); },
     update,
-    restore(params) { update(read(params)); },
+    restore(params, options) { update(read(params), options); },
     onChange(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
