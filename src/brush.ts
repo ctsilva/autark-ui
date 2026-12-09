@@ -4,7 +4,26 @@ interface BrushEvents<E extends string, T> {
   off(event: E, listener: (payload: { extent: T | null }) => void): void;
 }
 
-/** Preview brush events during a drag. Commit the final extent once, including a click-to-clear (null). */
+/**
+ * Tell a brush being dragged (preview) from a brush that is finished (commit), for work too slow to do on every
+ * pointer move, such as a database query.
+ *
+ * ```ts
+ * const stop = onBrushEnd(plotHost, plot.events, PlotEvent.BRUSH,
+ *   extent => runQuery(extent),          // once, when the mouse button is released; null when the brush is cleared
+ *   extent => drawOutline(extent));      // optional: on every move
+ * ```
+ *
+ * Brushes set by code (setSelection) and drags cancelled by the browser commit nothing. Call `stop()` before
+ * replacing the plot.
+ *
+ * This works around autk-plot reporting no brush end: it waits until just after the pointer is released, when D3
+ * has sent its last extent. Drop it once autk-plot reports the end of a brush itself.
+ *
+ * @param host The element holding the plot; brushes start with a primary-button press inside it.
+ * @param events The plot's `events` (anything with on and off).
+ * @param event The brush event to follow, such as `PlotEvent.BRUSH` or `PlotEvent.BRUSH_X`.
+ */
 export function onBrushEnd<E extends string, T>(
   host: HTMLElement, events: BrushEvents<NoInfer<E>, T>, event: E,
   commit: (extent: T | null) => void, preview?: (extent: T | null) => void,

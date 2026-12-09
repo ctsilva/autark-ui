@@ -2,6 +2,17 @@
 
 Small TypeScript utilities for state, shared links and communication between Autark views. The optional button controls render those same models in the DOM. The package has no runtime dependencies. Brazil Election and TaxiVis use the original API with Autark 5.0.0-rc.3.
 
+| Need | Use |
+| --- | --- |
+| View settings in one typed, immutable snapshot, with change events | `choices()` with fields: `choice`, `flag`, `integer`, `numbers`, `list`, `optional`, `omitDefault`, `custom` |
+| Share a view as a link; Back and Forward through the user's steps | `bindUrl()` |
+| Buttons for a setting | `segmented()` (one of several), `toggles()` (any of several) |
+| Selection or hover shared between plots and maps | `linked()` |
+| Ignore a result a newer click made obsolete; start a map the user may close meanwhile | `Latest`, `Opening` |
+| Run a slow query once a brush is finished | `onBrushEnd()` |
+
+Every export has a doc comment with an example, shown by editors on hover.
+
 ## Model and share a view
 
 ```ts

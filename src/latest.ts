@@ -5,6 +5,22 @@
 /** Whether a request is still the newest; `signal` aborts when it is not, to stop work such as a fetch early. */
 export type Current = (() => boolean) & { readonly signal: AbortSignal };
 
+/**
+ * Requests where only the newest counts, such as reading a raster at the point the user clicked last.
+ *
+ * ```ts
+ * const reading = new Latest();
+ * async function inspect(point) {
+ *   const current = reading.start();
+ *   const values = await source.identify(point[0], point[1], current.signal);
+ *   if (!current()) return;          // the user clicked elsewhere meanwhile: show nothing
+ *   show(values);
+ * }
+ * ```
+ *
+ * Check `current()` after every await, before touching the screen. Read everything the result depends on (the
+ * scenario, the frame) before the first await, so the result is shown against what was on screen when it started.
+ */
 export class Latest {
   private count = 0;
   private controller: AbortController | null = null;
@@ -26,8 +42,25 @@ export class Latest {
 }
 
 /**
- * Something that takes a while to start and that the user can cancel meanwhile, such as the right map of the split
- * view: at most one start runs at a time, and a start that was cancelled disposes of what it made when that is ready.
+ * Something that takes a while to start and that the user can cancel meanwhile, such as the right map of a split
+ * view, which needs a WebGPU device and its data before it can draw.
+ *
+ * ```ts
+ * const rightMap = new Opening<AutkMap>(map => map.destroy());
+ * async function showSplit() {
+ *   const map = await rightMap.open(
+ *     async () => { const m = new AutkMap(canvas); await m.init(); return m; },
+ *     m => linkCameras(left, m),        // runs once, only if the map is still wanted
+ *   );
+ *   if (map) await map.loadLayers(...);  // null: the split view was closed meanwhile
+ * }
+ * function hideSplit() { rightMap.close(); }
+ * ```
+ *
+ * - At most one start runs at a time; callers during a start share it.
+ * - `close()` disposes of the open item, or of the item a start is making once it is ready, so nothing leaks however
+ *   fast the user toggles.
+ * - A start that fails rejects (and should clean up what it made); the next `open` tries again.
  */
 export class Opening<T> {
   private item: T | null = null;

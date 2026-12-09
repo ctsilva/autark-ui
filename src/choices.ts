@@ -1,21 +1,59 @@
 import type { Codec } from './codecs.js';
 
+// The state model: an app's view settings as one immutable snapshot, typed from its fields, that the app reads,
+// changes and listens to. It knows nothing of the DOM or the URL: bindUrl() keeps a URL in step with it, and
+// segmented() and toggles() draw buttons for it.
+
+/** The fields of a model, by name: each is a codec from codecs.ts. The names are the URL parameter names. */
 export type Fields = Record<string, Codec<unknown>>;
+
+/** A model's value: for each field, the type its codec reads. `Values<typeof fields>` names it in app code. */
 export type Values<F extends Fields> = { readonly [K in keyof F]: ReturnType<F[K]['parse']> };
+
+/** How a change reaches the browser history: `push` adds an entry that Back undoes; `replace` rewrites the current one. */
 export type HistoryMode = 'replace' | 'push';
+
+/** Options of a change. `history` overrides the binding's default for this change only. */
 export interface ChangeOptions { history?: HistoryMode }
+
 type Listener<F extends Fields> = (next: Values<F>, previous: Values<F>, options: ChangeOptions) => void;
 
+/** A state model made by `choices()`. */
 export interface Choices<F extends Fields> {
+  /** The fields it was made from. */
   readonly fields: F;
+  /** The current snapshot. It is frozen: change it with `set` or `update`, never by assignment. */
   readonly value: Values<F>;
+  /**
+   * Change one field. The value is written and read back through its field, so the model holds what a link would
+   * restore (a rounded camera, for example). A value that writes the same text as the current one changes nothing
+   * and notifies no one. Throws a RangeError for a value the field cannot hold.
+   */
   set<K extends keyof F>(key: K, value: NoInfer<Values<F>[K]>, options?: ChangeOptions): void;
+  /** Change several fields at once: listeners see one snapshot with all of them, and the URL gets one entry. */
   update(values: Partial<Values<F>>, options?: ChangeOptions): void;
+  /** Set every field from URL parameters (missing ones to their defaults), as one change. `bindUrl` calls this. */
   restore(params: URLSearchParams): void;
+  /**
+   * Call `listener(next, previous, options)` after every change, with the snapshots before and after. Compare fields
+   * of the two to redraw only what changed. Returns the function that stops listening.
+   */
   onChange(listener: Listener<F>): () => void;
 }
 
-/** All fields in an update or restore become visible together. Compare values by their URL representation. */
+/**
+ * A state model for a set of fields. It starts at every field's default; bind it to the URL to start from a link.
+ *
+ * ```ts
+ * const settings = choices({ mode: choice(['3d', '2d'], '3d'), frame: integer({ min: 0, fallback: null }) });
+ * settings.onChange((next, previous) => { if (next.mode !== previous.mode) map.setMode(next.mode); });
+ * settings.set('mode', '2d');
+ * settings.update({ mode: '3d', frame: 12 }, { history: 'push' });
+ * ```
+ *
+ * Fields are compared by their URL text, so arrays and objects with equal contents are equal. Listeners run
+ * synchronously, in the order they were added.
+ */
 export function choices<const F extends Fields>(fields: F): Choices<F> {
   const listeners = new Set<Listener<F>>();
   function read(params: URLSearchParams) {

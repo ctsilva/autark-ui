@@ -1,17 +1,63 @@
-/** One URL parameter. A missing parameter is parsed as null. Formatting to null omits it. */
+// Fields: how one value of an app's state is written to a URL parameter and read back. Pass them to `choices()`.
+//
+//   const settings = choices({
+//     mode:  choice(['3d', '2d'], '3d'),                    // one of a fixed set of strings
+//     split: flag(),                                        // a boolean
+//     frame: integer({ min: 0, fallback: null }),           // an integer, or null when absent
+//     layer: list(choice(['depth', 'speed'], 'depth')),     // several choices, in order
+//     cam:   numbers(3, { digits: [5, 5, 2] }),             // a fixed-length tuple of numbers, rounded when written
+//   });
+//
+// Reading never throws: missing or malformed text gives the field's default, so an old or hand-edited link still
+// opens. Writing throws a RangeError for a value the field cannot hold, since that is a bug in the app.
+
+/**
+ * How a field reads and writes its URL parameter. Every field function in this module returns one, and `custom()`
+ * makes your own.
+ *
+ * - `parse(raw)` receives the parameter's text, or null when the URL lacks it, and must always return a valid value
+ *   (the default for missing or malformed text). `parse(null)` is the field's default.
+ * - `format(value)` returns the text to write, or null to leave the parameter out of the URL.
+ *
+ * Two values with the same formatted text are the same value: `choices()` reports no change between them. So
+ * `parse(format(v))` should give back `v`, or what the app should hold instead of `v` (such as a rounded number).
+ */
 export interface Codec<T> {
   parse(raw: string | null): T;
   format(value: T): string | null;
 }
 
+/**
+ * A field with an app-defined text form, for values the built-in fields don't cover, such as a scenario written as
+ * `coastal.2080.escr`.
+ *
+ * ```ts
+ * const scenario = custom(
+ *   raw => parseScenario(raw) ?? DEFAULT_SCENARIO,          // must accept every text that format writes
+ *   value => `${value.driver}.${value.year}`,
+ * );
+ * ```
+ */
 export function custom<T>(parse: Codec<T>['parse'], format: Codec<T>['format']): Codec<T> {
   return { parse, format };
 }
 
+/** A `choice()` field: a codec that also lists its options, which `segmented()` turns into buttons. */
 export interface Choice<T extends string> extends Codec<T> {
   readonly options: readonly T[];
 }
 
+/**
+ * One of a fixed set of strings, such as a map mode. Unknown or missing text gives `fallback`. TypeScript infers the
+ * union of the options, so `settings.set('mode', '4d')` is a compile error.
+ *
+ * ```ts
+ * mode: choice(['3d', '2d'], '3d')     // ?mode=2d → '2d'; ?mode=xyz → '3d'
+ * ```
+ *
+ * @param options The allowed values, in the order buttons show them.
+ * @param fallback The value for a missing or unknown parameter; must be one of `options`.
+ */
 export function choice<const T extends string>(options: readonly T[], fallback: NoInfer<T>): Choice<T> {
   const allowed = Object.freeze([...options]);
   function format(value: T) {
@@ -22,6 +68,7 @@ export function choice<const T extends string>(options: readonly T[], fallback: 
   return { options: allowed, parse: raw => allowed.find(value => value === raw) ?? fallback, format };
 }
 
+/** A boolean: written as `1` when true, and left out of the URL when false. Any other text reads as false. */
 export function flag(): Codec<boolean> {
   return custom(raw => raw === '1', value => {
     if (typeof value !== 'boolean') throw new TypeError('Expected a boolean');
@@ -29,12 +76,30 @@ export function flag(): Codec<boolean> {
   });
 }
 
-/** A missing optional field stays absent. Present text uses the wrapped codec's parsing rules. */
+/**
+ * A field that may be absent: a missing parameter reads as null, and null is written by leaving the parameter out.
+ * Text that is present is read by the wrapped field, so malformed text gives that field's default, not null. Wrap
+ * fields whose values never format to null.
+ *
+ * ```ts
+ * site: optional(choice(['nyc', 'miami'], 'nyc'))     // absent → null; ?site=miami → 'miami'; ?site=xyz → 'nyc'
+ * ```
+ */
 export function optional<T>(codec: Codec<T>): Codec<T | null> {
   return custom(raw => raw === null ? null : codec.parse(raw), value => value === null ? null : codec.format(value));
 }
 
 type IntegerOptions = { min?: number; max?: number };
+/**
+ * A safe integer between `min` and `max` inclusive. Missing, malformed (`1.5`, `1e3`) or out-of-range text gives
+ * `fallback`. With `fallback: null` the field is optional: null is written by leaving the parameter out, as for an
+ * animation frame that is not shown.
+ *
+ * ```ts
+ * frame: integer({ min: 0, max: 48, fallback: null })     // Codec<number | null>
+ * zoom:  integer({ min: 1, max: 20, fallback: 12 })        // Codec<number>
+ * ```
+ */
 export function integer(options: IntegerOptions & { fallback: number }): Codec<number>;
 export function integer(options: IntegerOptions & { fallback: null }): Codec<number | null>;
 export function integer({ min = -Infinity, max = Infinity, fallback }: IntegerOptions & { fallback: number | null }): Codec<number | null> {
@@ -53,8 +118,19 @@ export function integer({ min = -Infinity, max = Infinity, fallback }: IntegerOp
 }
 
 /**
- * A fixed number of finite coordinates or weights, or null for missing or invalid text. `digits` rounds each value
- * when it is written (one count for all, or one per position), so a camera read from a map gives a short, stable link.
+ * A fixed number of finite numbers, comma-separated, such as a point or a camera. Missing text, the wrong count, a
+ * non-number, or values `valid` rejects all read as null, so the field's value is `readonly number[] | null`.
+ *
+ * ```ts
+ * point: numbers(2, { valid: ([lon, lat]) => Math.abs(lon) <= 180 && Math.abs(lat) <= 90, digits: 5 }),
+ * cam:   numbers(5, { digits: [5, 5, 2, 1, 1] }),     // lon, lat, zoom, pitch, bearing
+ * ```
+ *
+ * @param count How many numbers the tuple has.
+ * @param options.valid Further checks on a parsed tuple, such as ranges; writing an invalid tuple throws.
+ * @param options.digits Decimal places to round to when writing: one count for all values, or one per value.
+ *   The model then holds the rounded values, the same ones a shared link restores, and a change smaller than the
+ *   written precision (a map camera jittering) is no change at all.
  */
 export function numbers(count: number, { valid, digits }: {
   valid?: (values: readonly number[]) => boolean; digits?: number | readonly number[];
@@ -80,8 +156,13 @@ export function numbers(count: number, { valid, digits }: {
 }
 
 /**
- * Leave a field out of the URL while it has its default (what an absent parameter parses to). Links stay short, and
- * a link made before the field existed already describes its default.
+ * Leave a field out of the URL while it has its default (what an absent parameter reads as). Links stay short, and a
+ * link made before the field was added already means its default. The wrapped field keeps its other properties, so
+ * `segmented()` and `toggles()` still accept a wrapped choice or list.
+ *
+ * ```ts
+ * mode: omitDefault(choice(['3d', '2d'], '3d'))     // 3d: no parameter; 2d: ?mode=2d
+ * ```
  */
 export function omitDefault<C extends Codec<any>>(codec: C): C {
   const fallback = codec.format(codec.parse(null));
@@ -92,11 +173,23 @@ export function omitDefault<C extends Codec<any>>(codec: C): C {
   } };
 }
 
+/** A `list()` field: a codec that also lists its options, which `toggles()` turns into buttons. */
 export interface ChoiceList<T extends string> extends Codec<readonly T[]> {
   readonly options: readonly T[];
 }
 
-/** Comma-separated choices in the supplied order. A missing parameter uses fallback. An empty string means no choices. */
+/**
+ * Several distinct choices, in the order given, such as map layers drawn bottom to top. Written comma-separated.
+ * A missing parameter, an unknown choice or a repeated one gives `fallback`; an empty parameter (`?layer=`) is an
+ * explicitly empty list.
+ *
+ * ```ts
+ * layer: list(choice(['depth', 'speed', 'risk'], 'depth'), ['depth'])     // ?layer=depth,risk → ['depth', 'risk']
+ * ```
+ *
+ * @param item The allowed values, as a `choice()`; they must be non-empty and contain no comma.
+ * @param fallback The list for a missing or malformed parameter (default: empty).
+ */
 export function list<T extends string>(item: Choice<T>, fallback: readonly NoInfer<T>[] = []): ChoiceList<T> {
   if (item.options.some(value => !value || value.includes(','))) throw new RangeError('List choices must be nonempty and comma-free');
   function format(values: readonly T[]) {
