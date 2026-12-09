@@ -1,47 +1,92 @@
 # Autark UI
 
-Small TypeScript utilities for browser applications that link Autark maps and plots. The package has no runtime dependencies. Brazil Election and TaxiVis use it with Autark 5.0.0-rc.3.
+Small TypeScript utilities for state, shared links and communication between Autark views. The optional button controls render those same models in the DOM. The package has no runtime dependencies. Brazil Election and TaxiVis use the original API with Autark 5.0.0-rc.3.
 
-## Controls and shared links
+## Model and share a view
 
 ```ts
-import { bindQuery, choice, choices, segmented } from '@urban-toolkit/autk-ui';
+import { bindUrl, choice, choices, flag, integer, list, numbers } from '@urban-toolkit/autk-ui';
 
 const settings = choices({
-  level: choice(['municipality', 'state'], 'municipality'),
-  view: choice(['margin', 'shift'], 'margin'),
+  mode: choice(['2d', '3d'], '3d'),
+  split: flag(),
+  frame: integer({ min: 0, fallback: null }),
+  layer: list(choice(['depth', 'risk'], 'depth'), ['depth']),
+  point: numbers(2, { valid: ([lon, lat]) => Math.abs(lon) <= 180 && Math.abs(lat) <= 90 }),
 });
-const unbind = bindQuery(settings);
-const control = segmented(settings, 'level', {
-  label: 'Geography',
-  text: level => level === 'state' ? 'States' : 'Municipalities',
-});
-document.body.append(control.element);
-drawMap(settings.value);
-const stopDrawing = settings.onChange((next, previous) => {
-  if (next.level !== previous.level) drawMap(next);
-});
+
+const unbind = bindUrl(settings, { part: 'hash' });
+draw(settings.value);
+const unsubscribe = settings.onChange((next, previous) => draw(next));
+settings.update({ point: [-74.008, 40.717], split: true }, { history: 'push' });
 ```
 
-Here `drawMap` is the application's rendering function. Choices can be used without a URL or DOM. `bindQuery` immediately reads the current location and fills in missing or invalid parameters with defaults. It preserves unrelated parameters, fragments and browser history state. The default history mode is `replace`. Use `bindQuery(settings, 'push')` for navigable edits. Back and Forward deliver one coherent settings snapshot. At teardown call `stopDrawing()`, `control.dispose()` and `unbind()`.
+Here `draw` is the application's rendering function. Each `update` or URL restore delivers one snapshot synchronously. Unchanged field encodings suppress redundant notifications, including equal coordinates supplied in a new array. Treat values as immutable. Call `unsubscribe()` and `unbind()` when removing the page.
 
-## Linked views
+Each field has a `parse(raw: string | null)` and a `format(value)` method. Parsing an absent parameter supplies the initial value. Formatting to `null` removes that parameter. Model edits round-trip through the codec, so a shared link restores the same value that the app renders.
+
+| Field | URL representation |
+| --- | --- |
+| `choice(options, fallback)` | One of the declared strings. Unknown or missing values use the fallback. |
+| `flag()` | `1` for true, absent for false. |
+| `integer({ min?, max?, fallback })` | A safe integer in the inclusive range. Use a null fallback for an optional frame. |
+| `numbers(count, { valid? })` | A fixed number of finite, comma-separated numbers. Missing or invalid input gives null. |
+| `list(choice, fallback?)` | Distinct choices in the supplied order. The fallback defaults to an empty list. An empty parameter represents an explicitly empty list. |
+| `optional(codec)` | Absent gives null. Present input follows the wrapped codec. Use it when the wrapped values have distinct, non-null encodings. |
+| `custom(parse, format)` | An app-defined representation, such as a scenario or saved camera. Supply a canonical format and a parser that accepts it. |
+
+`bindUrl` defaults to search parameters and replacement history. It preserves the other part of the URL, unrelated parameters and browser history state. Use `{ history: 'push' }` for a discrete action the user can undo with Back. Several edits in one turn result in one URL write at the next microtask, with push taking priority. Use `update` to batch the model notifications as well. Back, Forward and fragment changes restore the model atomically. Normalizing an old link replaces its history entry. The original `bindQuery(settings, mode?)` keeps its synchronous query-string writes.
+
+## Button controls
 
 ```ts
-import { linkedSelection } from '@urban-toolkit/autk-ui';
+import { segmented, toggles } from '@urban-toolkit/autk-ui';
 
-const selected = linkedSelection({
-  scatter: ids => scatter.setSelection(ids),
-  histogram: ids => histogram.setSelection(ids),
-}, ids => updateDetails(ids));
-
-scatter.events.on(PlotEvent.BRUSH, e => selected.publish(e.selection, 'scatter'));
-histogram.events.on(PlotEvent.BRUSH_X, e => selected.publish(e.selection, 'histogram'));
+const mode = segmented(settings, 'mode', { label: 'Map mode', text: value => value.toUpperCase() });
+const layers = toggles(settings, 'layer', {
+  label: 'Layers', text: value => value, minimum: 1,
+  title: (value, on) => (on ? 'Hide ' : 'Show ') + value,
+});
+toolbar.append(mode.element, layers.element);
 ```
 
-The two plots must use the same feature IDs. Each event updates its peers and then the details panel. Setting a peer's selection may itself emit a synchronous event, which the link ignores during delivery. Use `selected.publish([])` to clear every view. Map layers, conversions between ID spaces, render timing and statistical summaries belong to the application.
+Both controls support `className` and `disabled(value, state)`. A minimum disables deselection of the last required items. The control keeps native buttons mounted when the state changes. Style active buttons with `button[aria-pressed="true"]`. Each control returns a `dispose()` function.
 
-## Brush previews and commits
+## Linked selection and hover
+
+```ts
+import { linked } from '@urban-toolkit/autk-ui';
+
+const hover = linked<number | null>({ initial: null, equals: Object.is });
+const detachChart = hover.connect('chart', id => chart.highlight(id));
+hover.publish(buildingId, 'map');
+detachChart();
+```
+
+A new view immediately receives the current value. Pass `{ replay: false }` to skip the initial delivery. Each publish skips its source. Synchronous echoes during delivery are ignored. Connecting a replacement under the same name retires the old target, and its disposer remains safe to call. The optional equality check can suppress repeated hover events. Views must agree on the meaning of their IDs.
+
+For a fixed group of plots, `linkedSelection({ map: showOnMap, chart: showOnChart }, updateDetails)` keeps the original number-array API. Report a plot event with `selection.publish(e.selection, 'chart')` and clear all views with `selection.publish([])`.
+
+## Asynchronous work
+
+```ts
+import { Latest, Opening } from '@urban-toolkit/autk-ui';
+
+const reading = new Latest();
+async function inspect(point: Point) {
+  const current = reading.start();
+  const sample = await readRaster(point);
+  if (current()) showSample(sample);
+}
+
+const rightPane = new Opening<Pane>(pane => pane.destroy());
+await rightPane.open(createPane, attachPane);
+rightPane.close();
+```
+
+Call `reading.cancel()` when the point is cleared. It invalidates outstanding reads. `Opening` shares a pending start between callers, disposes resources that finish after a close, and lets callers retry a failed start.
+
+## Brush completion on Autark 5.0.0-rc.3
 
 ```ts
 import { onBrushEnd } from '@urban-toolkit/autk-ui';
@@ -51,8 +96,8 @@ const stopBrush = onBrushEnd(host, plot.events, PlotEvent.BRUSH,
   (extent: BrushExtent | null) => refreshQuery(extent));
 ```
 
-An optional fifth argument receives live previews. The commit callback runs once after the initiating pointer is released, including a release outside the host. A click that clears a brush commits `null`. Canceled drags and programmatic plot updates do not commit. Call `stopBrush()` when replacing the plot.
+An optional fifth argument receives live previews. The commit callback runs once after the initiating pointer is released, including a release outside the host. Clearing the brush commits null. Call `stopBrush()` when replacing the plot. This adapter supports existing plot versions that report extents throughout a gesture.
 
 ## Develop and package
 
-Run `npm ci` and `npm test` with Node 22 or later. Run `npm pack` to build the JavaScript, generate TypeScript declarations and produce an installable tarball. The prototype is private. Each example app keeps a copy of the same tarball in `vendor/`, referenced by its package manifest and lockfile. To adopt a revision, bump the prototype version, repack, and install the new tarball in the app with `npm install ./vendor/<filename>.tgz`.
+Use Node 22 or later for development. The public types require TypeScript 5.4 or later. Run `npm ci` and `npm test` to build the package, check the public type declarations and run the regression tests. Run `npm pack` to produce an installable tarball. The prototype is private. Apps that vendor the package can adopt a revision by copying that tarball into `vendor/` and running `npm install ./vendor/<filename>.tgz`.
