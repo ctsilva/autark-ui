@@ -1,6 +1,23 @@
 # Autark UI
 
-Small TypeScript utilities for state, shared links and communication between Autark views. The optional button controls render those same models in the DOM. The package has no runtime dependencies. Brazil Election and TaxiVis use the original API with Autark 5.0.0-rc.3.
+Small TypeScript utilities for state, shared links and communication between Autark views. The optional button controls render those same models in the DOM. The package has no runtime dependencies and works with Autark 5.0.0-rc.3.
+
+## Why
+
+Every Autark app writes the same plumbing again, and usually gets some of it wrong:
+
+- **The view lives in the inputs.** A reload loses it, Back does nothing, and there is no link to show someone a particular view.
+- **Slow work finishes out of order.** A result computed for an old click, or a map the user already closed, lands on top of the current view.
+- **Views talk to each other ad hoc.** Every map, plot and table needs to be told about every selection.
+
+autk-ui gives each of these one small, tested answer, so an app only declares its view and draws it. See [docs/why.md](docs/why.md) for the case in detail, with the code GeoFlood had before and after adopting it.
+
+| | |
+| --- | --- |
+| ![GeoFlood: two flood scenarios side by side](docs/images/geoflood.jpg) | **GeoFlood** keeps its whole view in the link: scenarios, split view, layers, 2D or 3D, the animation frame, camera, inspected point and route. `#region=nyc&left=coastal.2080&right=coastal.2080.escr&layer=depth,vulnerability&split=1&mode=3d&cam=…` reopens exactly this screen; Back and Forward step through the user's changes. The layer and view buttons are `toggles` and `segmented`. |
+| ![Brazil Election: a brushed histogram selects 12 states on the map and the scatter plot](docs/images/brazil-election.jpg) | **Brazil Election** puts level, view and round in the query string (`?level=state&view=margin&round=2`) with `segmented` buttons, and links the map, histogram, scatter plot and table with `linkedSelection`: brushing the histogram selected 12 states everywhere. |
+| ![TaxiVis: NYC taxi pickups as a heat map with linked charts](docs/images/taxivis.jpg) | **TaxiVis** runs its DuckDB queries with `onBrushEnd`, once a brush on a chart is released instead of on every mouse move. |
+
 
 | Need | Use |
 | --- | --- |
