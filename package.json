@@ -1,6 +1,7 @@
 {
   "name": "@urban-toolkit/autk-ui",
   "version": "0.1.0-prototype.2",
+  "license": "MIT",
   "private": true,
   "description": "Small browser utilities for linked Autark applications",
   "type": "module",

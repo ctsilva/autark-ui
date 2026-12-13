@@ -117,3 +117,7 @@ An optional fifth argument receives live previews. The commit callback runs once
 ## Develop and package
 
 Use Node 22 or later for development. The public types require TypeScript 5.4 or later. Run `npm ci` and `npm test` to build the package, check the public type declarations and run the regression tests. Run `npm pack` to produce an installable tarball. The prototype is private. Apps that vendor the package can adopt a revision by copying that tarball into `vendor/` and running `npm install ./vendor/<filename>.tgz`.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
