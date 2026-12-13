@@ -118,6 +118,23 @@ An optional fifth argument receives live previews. The commit callback runs once
 
 Use Node 22 or later for development. The public types require TypeScript 5.4 or later. Run `npm ci` and `npm test` to build the package, check the public type declarations and run the regression tests. Run `npm pack` to produce an installable tarball. The prototype is not published to npm yet. Apps that vendor the package can adopt a revision by copying that tarball into `vendor/` and running `npm install ./vendor/<filename>.tgz`.
 
-## License
+## License and acknowledgements
 
-MIT; see [LICENSE](LICENSE).
+autk-ui is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Autark.
+Third-party dependencies, datasets, imagery, and other third-party assets remain subject to their respective licenses and attribution requirements.
+
+autk-ui is part of Autark, which is developed by a team of researchers from UFF, FGV, NYU, and UIC.
+
+<p>
+  <img src="https://raw.githubusercontent.com/urban-toolkit/autark/main/.doc/images/uff.svg" alt="UFF" height="36">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/urban-toolkit/autark/main/.doc/images/fgv.svg" alt="FGV" height="22">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/urban-toolkit/autark/main/.doc/images/nyu.svg" alt="NYU" height="38">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/urban-toolkit/autark/main/.doc/images/uic.svg" alt="UIC" height="36">
+</p>
+
+Autark is part of [OSCUR](https://oscur.org/), the Open-Source Cyberinfrastructure for Urban Computing project, supported by the National Science Foundation under Awards [#2411221](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411221), [#2411222](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411222), and [#2411223](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411223), with additional support from CNPq and FAPERJ. Any opinions, findings, and conclusions or recommendations expressed in this material are those of the authors and do not necessarily reflect the views of the National Science Foundation or other funding agencies.
+
+<a href="https://oscur.org/"><img src="https://raw.githubusercontent.com/urban-toolkit/autark/main/.doc/images/oscur-logo-gray.png" alt="OSCUR: Open-Source Cyberinfrastructure for Urban Computing" width="220"></a>
